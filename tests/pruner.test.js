@@ -297,3 +297,150 @@ test('respects master enabled and pruneApiResponses toggles and handles malforme
   assert.equal(badJson.removed, 0);
   assert.equal(badJson.text, '{promotedMetadata: broken json');
 });
+
+test('prunes Nov/Dec 2026 X GraphQL schemas: content.content.promotion, promoted_metadata, ad_metadata_container, and item.content.promotion', () => {
+  assert.equal(
+    pruner.isTargetApiUrl('https://api.x.com/graphql/abc123/HomeLatestTimelineQuery'),
+    true
+  );
+
+  const dec2026Home = {
+    data: {
+      home: {
+        home_timeline_urt: {
+          instructions: [
+            {
+              type: 'TimelineAddEntries',
+              entries: [
+                {
+                  entryId: 'tweet-organic-1',
+                  content: {
+                    entryType: 'TimelineTimelineItem',
+                    content: {
+                      itemType: 'TimelineTweet',
+                      tweet_results: { result: { legacy: { full_text: 'Organic post' } } }
+                    }
+                  }
+                },
+                {
+                  entryId: 'tweet-ad-promotion',
+                  content: {
+                    entryType: 'TimelineTimelineItem',
+                    content: {
+                      itemType: 'TimelineTweet',
+                      promotion: { impression_id: 'dec-2026-promo' },
+                      tweet_results: { result: { legacy: { full_text: 'Play Steam Next Fest demo' } } }
+                    }
+                  }
+                },
+                {
+                  entryId: 'tweet-ad-snake',
+                  content: {
+                    entryType: 'TimelineTimelineItem',
+                    content: {
+                      itemType: 'TimelineTweet',
+                      promoted_metadata: { impression_id: 'nov-2026-promo' },
+                      tweet_results: { result: { legacy: { full_text: 'Snake case ad' } } }
+                    }
+                  }
+                },
+                {
+                  entryId: 'tweet-ad-container',
+                  content: {
+                    entryType: 'TimelineTimelineItem',
+                    content: {
+                      itemType: 'TimelineTweet',
+                      ad_info: { ad_metadata_container: { advertiser_id: '999' } },
+                      tweet_results: { result: { legacy: { full_text: 'Container ad' } } }
+                    }
+                  }
+                },
+                {
+                  entryId: 'cursor-bottom-1',
+                  content: {
+                    entryType: 'TimelineTimelineCursor',
+                    cursorType: 'Bottom',
+                    value: 'cursor-val'
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  };
+
+  const rawText = JSON.stringify(dec2026Home);
+  assert.equal(pruner.mightContainPromotedData(rawText), true);
+  assert.equal(pruner.looksLikeTimelinePayload(dec2026Home), true);
+  assert.equal(pruner.looksLikeTimelinePayload({ foo: 'bar' }), false);
+
+  const homeRes = pruner.pruneJsonText(rawText, {
+    enabled: true,
+    pruneApiResponses: true,
+    blockTimelineAds: true
+  });
+  assert.equal(homeRes.removed, 3);
+  const parsedHome = JSON.parse(homeRes.text);
+  assert.deepEqual(
+    parsedHome.data.home.home_timeline_urt.instructions[0].entries.map((e) => e.entryId),
+    ['tweet-organic-1', 'cursor-bottom-1']
+  );
+
+  // Dec 2026 conversation replies: entries[].content.items[].item.content.promotion
+  const dec2026Replies = {
+    data: {
+      threaded_conversation_with_injections_v2: {
+        instructions: [
+          {
+            type: 'TimelineAddEntries',
+            entries: [
+              {
+                entryId: 'conversationthread-42',
+                content: {
+                  entryType: 'TimelineTimelineModule',
+                  items: [
+                    {
+                      entryId: 'conversationthread-42-tweet-1',
+                      item: {
+                        content: {
+                          itemType: 'TimelineTweet',
+                          tweet_results: { result: { legacy: { full_text: 'Real reply' } } }
+                        }
+                      }
+                    },
+                    {
+                      entryId: 'conversationthread-42-item-2',
+                      item: {
+                        content: {
+                          itemType: 'TimelineTweet',
+                          promotion: { impression_id: 'reply-promo-1' },
+                          tweet_results: { result: { legacy: { full_text: 'Reply ad' } } }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  };
+
+  const repliesRes = pruner.pruneJsonText(JSON.stringify(dec2026Replies), {
+    enabled: true,
+    pruneApiResponses: true,
+    blockTimelineAds: true
+  });
+  assert.equal(repliesRes.removed, 1);
+  const parsedReplies = JSON.parse(repliesRes.text);
+  assert.deepEqual(
+    parsedReplies.data.threaded_conversation_with_injections_v2.instructions[0].entries[0].content.items.map(
+      (i) => i.entryId
+    ),
+    ['conversationthread-42-tweet-1']
+  );
+});

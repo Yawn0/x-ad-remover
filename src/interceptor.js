@@ -22,14 +22,10 @@
     pruneApiResponses: true
   };
 
-  document.addEventListener(EVENTS.CONFIG_UPDATE, (event) => {
-    if (event && event.detail && typeof event.detail === 'object') {
-      settings = Object.assign({}, settings, event.detail);
-    }
-  });
+  let contentBridgeReady = false;
+  let queuedPrunedCount = 0;
 
-  function reportPruned(count) {
-    if (!count || count <= 0) return;
+  function dispatchPrunedEvent(count) {
     try {
       document.dispatchEvent(
         new CustomEvent(EVENTS.ADS_PRUNED, {
@@ -39,6 +35,29 @@
     } catch (_err) {
       // Ignore event dispatch errors
     }
+  }
+
+  document.addEventListener(EVENTS.CONFIG_UPDATE, (event) => {
+    if (event && event.detail && typeof event.detail === 'object') {
+      settings = Object.assign({}, settings, event.detail);
+    }
+    if (!contentBridgeReady) {
+      contentBridgeReady = true;
+      if (queuedPrunedCount > 0) {
+        const pending = queuedPrunedCount;
+        queuedPrunedCount = 0;
+        dispatchPrunedEvent(pending);
+      }
+    }
+  });
+
+  function reportPruned(count) {
+    if (!count || count <= 0) return;
+    if (!contentBridgeReady) {
+      queuedPrunedCount += count;
+      return;
+    }
+    dispatchPrunedEvent(count);
   }
 
   function extractRequestUrl(input) {
@@ -199,6 +218,43 @@
         meta.prunedJson = null;
       }
       return origSend.apply(this, arguments);
+    };
+  }
+
+  // 3. Intercept JSON.parse for SSR/prerendered or cached timeline payloads (e.g., /status/ opened in a new tab)
+  const originalJsonParse = JSON.parse;
+  if (typeof originalJsonParse === 'function') {
+    let inJsonParseHook = false;
+    JSON.parse = function patchedJsonParse(text) {
+      const parsed = originalJsonParse.apply(this, arguments);
+      if (inJsonParseHook) return parsed;
+      try {
+        if (
+          !settings.enabled ||
+          !settings.pruneApiResponses ||
+          !parsed ||
+          typeof parsed !== 'object'
+        ) {
+          return parsed;
+        }
+        if (typeof text === 'string' && !pruner.mightContainPromotedData(text)) {
+          return parsed;
+        }
+        if (!pruner.looksLikeTimelinePayload(parsed)) {
+          return parsed;
+        }
+        inJsonParseHook = true;
+        const result = pruner.pruneJsonData(parsed, settings);
+        if (result.removed > 0) {
+          reportPruned(result.removed);
+          return result.data;
+        }
+      } catch (_err) {
+        // Fall back safely to unmodified parsed JSON
+      } finally {
+        inJsonParseHook = false;
+      }
+      return parsed;
     };
   }
 })();
