@@ -2,14 +2,22 @@
 
 Removes promoted posts, reply ads, boosted posts, promoted trends, and promoted accounts from **x.com** and **twitter.com** without breaking infinite scrolling or leaving blank timeline gaps.
 
-## How It Works
+## Architecture & Files
 
-1. **API Response Pruning (`src/interceptor.js` + `src/pruner.js`)**
-   Runs at `document_start` in the page's `MAIN` world to intercept `fetch` and `XMLHttpRequest` calls to X's timeline, thread, search, trend, and recommendation APIs. Entries carrying `promotedMetadata`, `adMetadata`, promoted `entryId`s, or promoted `clientEventInfo` are stripped before X renders them — eliminating virtualized scroll gaps while preserving pagination cursors and organic content.
-2. **Zero-Flash CSS & DOM Safety Net (`src/styles.css` + `src/dom-detector.js` + `src/content.js`)**
-   Catches any ads served via SSR/hydration or new layouts (both classic `[data-testid="cellInnerDiv"]` and the newer `li[data-index]` layout) using multi-language ad labels, promoted/boosted SVG icons, and outer `placementTracking` wrappers (while ignoring `placementTracking` inside organic video tweets and ignoring tweet text/usernames to prevent false positives). Automatically restores recycled virtualized DOM nodes when React reuses a slot for an organic post.
-3. **Popup Controls & Minimal Permissions (`popup/`)**
-   Requires only the `storage` permission. Toggle filtering on/off live, enable/disable individual ad categories, view per-tab and all-time blocked counters, and toggle the toolbar badge.
+- [`manifest.json`](manifest.json) — Manifest V3 configuration scoped strictly to `x.com` and `twitter.com` with only the `storage` permission.
+
+### Layer 1 — API Response Pruning (Zero Blank Gaps)
+- [`src/pruner.js`](src/pruner.js) — Recursively strips promoted entries (`promotedMetadata`, `adMetadata`, `promoted-*` entry IDs, `TimelineAddToModule` reply ads, promoted trends, and promoted accounts) from X's GraphQL and REST JSON payloads while preserving pagination cursors and organic content.
+- [`src/interceptor.js`](src/interceptor.js) — Runs at `document_start` in `world: "MAIN"` to intercept `window.fetch` and `XMLHttpRequest` responses before X renders them.
+
+### Layer 2 — Zero-Flash CSS & DOM Safety Net
+- [`src/dom-detector.js`](src/dom-detector.js) — Detects ads across both classic `[data-testid="cellInnerDiv"]` and newer `li[data-index]` layouts, standalone expanded-media articles, sidebar `[data-testid="trend"]`, and `[data-testid="UserCell"]` using outer `placementTracking` wrappers, multi-language ad labels, and promoted/boosted SVG icons (while ignoring organic video `placementTracking` inside `<article>` and ignoring tweet text/usernames to prevent false positives).
+- [`src/styles.css`](src/styles.css) & [`src/content.js`](src/content.js) — Applies instant CSS hiding, watches mutations with `requestAnimationFrame` batching, and automatically un-hides virtualized DOM nodes when React/TanStack recycles a slot for an organic tweet.
+
+### Popup, Service Worker & Icons
+- [`popup/popup.html`](popup/popup.html), [`popup/popup.css`](popup/popup.css), [`popup/popup.js`](popup/popup.js) — Dark-mode popup with master toggle, live per-tab & all-time blocked counters, and individual toggles for Timeline & Reply Ads, Promoted Trends, Promoted Accounts, API Pruning, and Toolbar Badge.
+- [`src/background.js`](src/background.js) & [`src/config.js`](src/config.js) — Initializes defaults, persists stats, and updates the per-tab badge counter.
+- [`icons/`](icons/) — Extension PNG icons (`icon16.png`, `icon48.png`, `icon128.png`).
 
 ## Install in Chrome (Load Unpacked)
 
@@ -19,8 +27,10 @@ Removes promoted posts, reply ads, boosted posts, promoted trends, and promoted 
 4. Select the `x-ad-remover` folder.
 5. Open or reload [x.com](https://x.com).
 
-## Running Tests
+## Running Tests & Verification
 
 ```bash
 node --test tests/*.test.js
 ```
+
+Covers [`tests/pruner.test.js`](tests/pruner.test.js), [`tests/dom-detector.test.js`](tests/dom-detector.test.js), and [`tests/manifest.test.js`](tests/manifest.test.js) (15 tests including manifest validation, PNG verification, JS syntax checks, JSON pruning, and false-positive guards).
