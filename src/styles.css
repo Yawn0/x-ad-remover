@@ -1,0 +1,47 @@
+/* X Ad Remover — zero-flash static rules & safe virtualizer-friendly hiding */
+
+/* 1. Instant CSS hiding for classic promoted tweet placementTracking wrappers (never matches video players inside articles) */
+html[data-xar-enabled="true"][data-xar-timeline="true"]
+  div[data-testid="cellInnerDiv"]:has(> div > div > div[data-testid="placementTracking"] article),
+html[data-xar-enabled="true"][data-xar-timeline="true"]
+  div[data-testid="cellInnerDiv"]:has(> div > div[data-testid="placementTracking"] article) {
+  display: none !important;
+}
+
+/* 2. Dynamic JS-detected timeline ads inside classic cellInnerDiv or standalone articles */
+html[data-xar-enabled="true"][data-xar-timeline="true"]
+  [data-testid="cellInnerDiv"][data-xar-hidden="timeline"],
+html[data-xar-enabled="true"][data-xar-timeline="true"]
+  article[data-xar-hidden="timeline"] {
+  display: none !important;
+}
+
+/* 3. Dynamic JS-detected timeline ads inside new TanStack virtualized list (li[data-index])
+      Collapse safely without detaching or display:none so virtual scroll measurement stays stable */
+html[data-xar-enabled="true"][data-xar-timeline="true"]
+  li[data-index][data-xar-hidden="timeline"],
+html[data-xar-enabled="true"][data-xar-timeline="true"]
+  li[data-index][data-xar-hidden="timeline"] > div {
+  height: 0 !important;
+  min-height: 0 !important;
+  max-height: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  overflow: hidden !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* 4. Promoted trends & sidebar ads */
+html[data-xar-enabled="true"][data-xar-sidebar="true"]
+  [data-xar-hidden="sidebar"] {
+  display: none !important;
+}
+
+/* 5. Promoted accounts ("Who to follow" / recommendations) */
+html[data-xar-enabled="true"][data-xar-accounts="true"]
+  [data-xar-hidden="account"] {
+  display: none !important;
+}
