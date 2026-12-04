@@ -267,13 +267,19 @@
           if (m.target && m.target.nodeType === Node.ELEMENT_NODE) {
             scheduleScan(m.target);
           }
+        } else if (m.type === 'characterData') {
+          const parent = m.target && m.target.parentElement;
+          if (parent && parent.nodeType === Node.ELEMENT_NODE) {
+            scheduleScan(parent);
+          }
         }
       }
     });
 
     observer.observe(target, {
       childList: true,
-      subtree: true
+      subtree: true,
+      characterData: true
     });
 
     scheduleScan(null);

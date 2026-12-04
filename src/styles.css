@@ -1,10 +1,10 @@
 /* X Ad Remover — zero-flash static rules & safe virtualizer-friendly hiding */
 
-/* 1. Instant CSS hiding for classic promoted tweet placementTracking wrappers (never matches video players inside articles) */
+/* 1. Instant CSS hiding for classic promoted tweet placementTracking wrappers and impression pixels (never matches video players inside articles) */
 html[data-xar-enabled="true"][data-xar-timeline="true"]
-  div[data-testid="cellInnerDiv"]:has(> div > div > div[data-testid="placementTracking"] article),
+  div[data-testid="cellInnerDiv"]:has(div[data-testid="placementTracking"] article),
 html[data-xar-enabled="true"][data-xar-timeline="true"]
-  div[data-testid="cellInnerDiv"]:has(> div > div[data-testid="placementTracking"] article) {
+  div[data-testid="cellInnerDiv"]:has([data-testid="top-impression-pixel"]) {
   display: none !important;
 }
 

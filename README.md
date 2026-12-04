@@ -33,4 +33,4 @@ Removes promoted posts, reply ads, boosted posts, promoted trends, and promoted 
 node --test tests/*.test.js
 ```
 
-Covers [`tests/pruner.test.js`](tests/pruner.test.js), [`tests/dom-detector.test.js`](tests/dom-detector.test.js), and [`tests/manifest.test.js`](tests/manifest.test.js) (15 tests including manifest validation, PNG verification, JS syntax checks, JSON pruning, and false-positive guards).
+Covers [`tests/pruner.test.js`](tests/pruner.test.js), [`tests/dom-detector.test.js`](tests/dom-detector.test.js), and [`tests/manifest.test.js`](tests/manifest.test.js) (17 tests including manifest validation, PNG verification, JS syntax checks, classic & Nov/Dec 2026 JSON pruning, localized ad labels, and false-positive guards).

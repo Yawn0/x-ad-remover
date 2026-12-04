@@ -230,3 +230,68 @@ test('detects standalone ad article outside cellInnerDiv/li[data-index]', () => 
   ]);
   assert.equal(detector.detectContainerAdCategory(standaloneAd), 'timeline');
 });
+
+test('detects Italian "Annuncio" / "Annuncio di", bare div ad badges without dir, top-impression-pixel, and twclid links', () => {
+  assert.equal(detector.isAdLabelText('Annuncio'), true);
+  assert.equal(detector.isAdLabelText('Annuncio di Acme'), true);
+  assert.equal(detector.isAdLabelText('Sponsorizzato da Brand'), true);
+  assert.equal(detector.isAdLabelText('Advertentie'), true);
+  assert.equal(detector.isAdLabelText('Iklan'), true);
+
+  // Exact scenario from Italian x.com screenshot: "Annuncio" next to header menu
+  const italianAdCell = el('div', { 'data-testid': 'cellInnerDiv' }, [
+    el('article', { 'data-testid': 'tweet' }, [
+      el('div', {}, [
+        el('div', { 'data-testid': 'User-Name' }, [el('span', {}, [], 'Rogue Duck Interactive')]),
+        el('div', {}, [el('span', {}, [], 'Annuncio')])
+      ]),
+      el('div', { 'data-testid': 'tweetText' }, [
+        el('span', {}, [], 'Take your sushi truck on the road')
+      ])
+    ])
+  ]);
+  assert.equal(detector.detectContainerAdCategory(italianAdCell), 'timeline');
+
+  // Late-2026 TanStack li[data-index] with plain <div>Ad from ...</div> (no dir attribute)
+  const bareDivAd = el('li', { 'data-index': '1' }, [
+    el('div', {}, [
+      el('article', {}, [
+        el('div', {}, [], 'Ad from ExampleCo'),
+        el('div', { 'data-testid': 'tweetText' }, [el('span', {}, [], 'Buy now')])
+      ])
+    ])
+  ]);
+  assert.equal(detector.detectContainerAdCategory(bareDivAd), 'timeline');
+
+  // Ad detected via top-impression-pixel even without text label
+  const pixelAd = el('div', { 'data-testid': 'cellInnerDiv' }, [
+    el('article', { 'data-testid': 'tweet' }, [
+      el('div', { 'data-testid': 'top-impression-pixel' }, []),
+      el('div', { 'data-testid': 'tweetText' }, [el('span', {}, [], 'Unlabeled ad')])
+    ])
+  ]);
+  assert.equal(detector.detectContainerAdCategory(pixelAd), 'timeline');
+
+  // Ad detected via twclid landing link outside tweetText
+  const twclidAd = el('li', { 'data-index': '2' }, [
+    el('div', {}, [
+      el('article', {}, [
+        el('a', { target: '_blank', href: 'https://store.steampowered.com/?twclid=abc123' }, []),
+        el('div', { 'data-testid': 'tweetText' }, [el('span', {}, [], 'Play demo')])
+      ])
+    ])
+  ]);
+  assert.equal(detector.detectContainerAdCategory(twclidAd), 'timeline');
+
+  // False-positive guard: organic tweet whose body discusses "Annuncio" or links a twclid URL inside tweetText
+  const organicItalian = el('div', { 'data-testid': 'cellInnerDiv' }, [
+    el('article', { 'data-testid': 'tweet' }, [
+      el('div', { 'data-testid': 'User-Name' }, [el('span', {}, [], 'Annuncio')]),
+      el('div', { 'data-testid': 'tweetText' }, [
+        el('span', {}, [], 'Annuncio'),
+        el('a', { href: 'https://example.com/?twclid=copied' }, [], 'link')
+      ])
+    ])
+  ]);
+  assert.equal(detector.detectContainerAdCategory(organicItalian), null);
+});

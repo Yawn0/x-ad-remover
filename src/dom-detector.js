@@ -7,42 +7,77 @@
     'sponsored',
     'boosted',
     'anuncio',
+    'annuncio',
+    'anunci',
+    'anunț',
     'publicidad',
+    'publicidade',
+    'pubblicità',
     'patrocinado',
     'promocionado',
+    'promosso',
     'gesponsert',
     'anzeige',
     'werbung',
     'sponsorisé',
+    'contenu sponsorisé',
     'publicité',
+    'pub',
     'sponsorizzato',
     'promovido',
     'anúncio',
     'promowane',
+    'sponsorowane',
     'reklama',
+    'reclamă',
+    'sponsorizat',
+    'promovat',
     'реклама',
+    'продвигается',
+    'просувається',
     'reklam',
+    'tanıtılan',
     'gesponsord',
+    'advertentie',
+    'gepromoot',
     'annons',
+    'sponsrad',
     'annonce',
+    'annonse',
+    'sponset',
+    'sponsoreret',
     'mainos',
+    'sponsoroitu',
+    'hirdetés',
+    'szponzorált',
+    'διαφήμιση',
+    'προωθημένο',
+    'מודעה',
+    'ממומן',
     'プロモーション',
     'プロモ',
     '広告',
     '广告',
     '廣告',
+    '推广',
+    '推廣',
     '광고',
     'إعلان',
     'مُروَّج',
+    'مروج',
     'विज्ञापन',
+    'प्रायोजित',
     'โฆษณา',
+    'ได้รับการสนับสนุน',
     'quảng cáo',
+    'được tài trợ',
+    'iklan',
     'bersponsor',
     'dipromosikan'
   ]);
 
   const PREFIX_AD_LABEL_RE =
-    /^(?:ad\s+from|promoted\s+by|promoted\s+in|sponsored\s+by|boosted\s+by|anuncio\s+de|promocionado\s+por|gesponsert\s+von|sponsorisé\s+par|promovido\s+por)\b/i;
+    /^(?:ad\s+from|promoted\s+by|promoted\s+in|sponsored\s+by|boosted\s+by|anuncio\s+de|annuncio\s+di|sponsorizzato\s+da|promosso\s+da|promocionado\s+por|patrocinado\s+por|anúncio\s+de|gesponsert\s+von|anzeige\s+von|sponsorisé\s+par|publicité\s+de|annonce\s+de|promovido\s+por|advertentie\s+van|gesponsord\s+door)\b/i;
 
   const AD_SVG_PATH_PREFIXES = [
     'M19.498 3h-15c-1.381 0-2.5 1.12-2.5 2.5v13', // Classic X promoted badge icon
@@ -51,6 +86,9 @@
 
   const IGNORED_CONTENT_SELECTOR =
     '[data-testid="tweetText"], [data-testid="User-Name"], [data-testid="card.wrapper"], [data-testid="quoteTweet"], [role="blockquote"]';
+
+  const IGNORED_TWCLID_SELECTOR =
+    '[data-testid="tweetText"], [data-testid="quoteTweet"], [role="blockquote"]';
 
   function normalizeText(text) {
     if (typeof text !== 'string') return '';
@@ -64,14 +102,18 @@
     return PREFIX_AD_LABEL_RE.test(normalized);
   }
 
-  function isInsideIgnoredContent(el, boundaryEl) {
+  function isInsideSelector(el, boundaryEl, selector) {
     if (!el || typeof el.closest !== 'function') return false;
-    const match = el.closest(IGNORED_CONTENT_SELECTOR);
+    const match = el.closest(selector);
     if (!match) return false;
     if (boundaryEl && boundaryEl.contains && !boundaryEl.contains(match)) {
       return false;
     }
     return true;
+  }
+
+  function isInsideIgnoredContent(el, boundaryEl) {
+    return isInsideSelector(el, boundaryEl, IGNORED_CONTENT_SELECTOR);
   }
 
   function hasAdSvgIcon(container, ignoreTweetContent) {
@@ -94,16 +136,42 @@
 
   function hasAdBadgeLabel(container, ignoreTweetContent) {
     if (!container || typeof container.querySelectorAll !== 'function') return false;
-    const candidates = container.querySelectorAll('span, a, div[dir="ltr"], div[dir="auto"]');
+    const candidates = container.querySelectorAll('span, a, div, button');
     for (let i = 0; i < candidates.length; i++) {
       const el = candidates[i];
-      // Only inspect leaf-ish text nodes so we don't concatenate an entire tweet
-      if (el.children && el.children.length > 1) continue;
+      const childCount = el.children ? el.children.length : 0;
+      const isDirDiv =
+        el.tagName === 'DIV' &&
+        (el.getAttribute('dir') === 'ltr' || el.getAttribute('dir') === 'auto');
+      // Only inspect leaf text nodes for bare div/button, and at most 1 child for span/a/div[dir]
+      if (el.tagName === 'DIV' && !isDirDiv) {
+        if (childCount > 0) continue;
+      } else if (el.tagName === 'BUTTON') {
+        if (childCount > 0) continue;
+      } else if (childCount > 1) {
+        continue;
+      }
       if (ignoreTweetContent && isInsideIgnoredContent(el, container)) {
         continue;
       }
       const text = el.textContent || '';
       if (isAdLabelText(text)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function hasTwclidAdLink(container) {
+    if (!container || typeof container.querySelectorAll !== 'function') return false;
+    const links = container.querySelectorAll('a[href]');
+    for (let i = 0; i < links.length; i++) {
+      const link = links[i];
+      if (isInsideSelector(link, container, IGNORED_TWCLID_SELECTOR)) {
+        continue;
+      }
+      const href = link.getAttribute('href') || '';
+      if (/[?&]twclid=/i.test(href)) {
         return true;
       }
     }
@@ -134,13 +202,23 @@
       }
     }
 
-    // 2. Promoted / Boosted SVG icon outside tweet body
+    // 2. X ad impression tracking pixel
+    if (article.querySelector('[data-testid="top-impression-pixel"]')) {
+      return true;
+    }
+
+    // 3. Promoted / Boosted SVG icon outside tweet body
     if (hasAdSvgIcon(article, true)) {
       return true;
     }
 
-    // 3. Explicit "Ad", "Promoted", "Boosted", or localized badge outside tweet body / username / cards
+    // 4. Explicit "Ad", "Annuncio", "Promoted", "Boosted", or localized badge outside tweet body / username / cards
     if (hasAdBadgeLabel(article, true)) {
+      return true;
+    }
+
+    // 5. X Ads click-tracking landing link (?twclid=...) outside organic tweet text / quotes
+    if (hasTwclidAdLink(article)) {
       return true;
     }
 
@@ -191,7 +269,10 @@
         ? container.querySelector('article[data-testid="tweet"], article')
         : null;
     if (article) {
-      // Check placementTracking wrapper inside this cell
+      // Check placementTracking wrapper or top-impression-pixel inside this cell
+      if (container.querySelector('[data-testid="top-impression-pixel"]')) {
+        return 'timeline';
+      }
       const pt = container.querySelector('[data-testid="placementTracking"]');
       if (pt && isPlacementTrackingAd(pt)) {
         return 'timeline';
